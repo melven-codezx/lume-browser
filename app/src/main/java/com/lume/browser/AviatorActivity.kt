@@ -117,7 +117,7 @@ class AviatorActivity : AppCompatActivity() {
     private var manualTabAuto = false
     private var detectedGame = false
 
-    private val pollRunnable = object : Runnable {
+    private val pollRunnable: Runnable = object : Runnable {
         override fun run() {
             if (activityDestroyed) {
                 polling = false

@@ -69,7 +69,7 @@ object BetPawaClient {
         val metrics = context.resources.displayMetrics
         val w = metrics.widthPixels
         val h = metrics.heightPixels
-        val dpr = metrics.density
+        val dpr = metrics.density.toDouble()
         val dprStr = if (dpr == dpr.toInt().toDouble()) dpr.toInt().toString()
         else String.format(Locale.US, "%.2f", dpr).trimEnd('0').trimEnd('.')
         return "screen=${w}x${h};viewport=${w}x${h};dpr=$dprStr"

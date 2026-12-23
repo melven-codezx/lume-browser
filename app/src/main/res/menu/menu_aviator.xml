@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/menuGameReload"
+        android:title="Recarregar jogo" />
+    <item
+        android:id="@+id/menuGameZoomIn"
+        android:title="Aumentar zoom" />
+    <item
+        android:id="@+id/menuGameZoomOut"
+        android:title="Diminuir zoom" />
+    <item
+        android:id="@+id/menuGameCopy"
+        android:title="Copiar link do jogo" />
+    <item
+        android:id="@+id/menuGameFullscreen"
+        android:title="Ecrã completo (ocultar painéis)" />
+    <item
+        android:id="@+id/menuGameStatements"
+        android:title="Ver extrato BetPawa" />
+    <item
+        android:id="@+id/menuGameLogout"
+        android:title="Terminar sessão" />
+</menu>

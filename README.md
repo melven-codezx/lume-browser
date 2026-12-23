@@ -1,54 +1,60 @@
-# Lume
+# Lume — Aviator BetPawa
 
-Navegador Android **100% Kotlin**, leve, preto / branco / **laranja queimado** (`#CC5500`),
-com um **FAB flutuante** que abre o **Painel Aviator**.
+App Android **100% Kotlin**, dedicada ao Aviator da BetPawa (MZ), em preto / branco /
+**laranja queimado** (`#CC5500`). É compilada **sempre no GitHub Actions** — nunca localmente.
+Descarrega o APK no artifact `Lume-debug-apk` da run *Build APK*.
 
-> **Download do APK:** corre o workflow **Build APK** (Actions) e descarrega o artifact
-> `Lume-debug-apk`. A app é compilada **sempre no GitHub Actions** — nunca localmente.
+## Fluxo (v2.0)
 
-## O que faz
+1. **Splash** — ecrã de abertura preto com avião laranja, logótipo **LUME** e barra
+   de progresso a encher (~1,7 s). Com sessão guardada vai direto ao jogo.
+2. **Login** — ecrã minimalista (só o cabeçalho LUME): a página oficial
+   `betpawa.co.mz/login` na WebView. Ao detetar a sessão, avança automaticamente.
+3. **Aviator** — o jogo abre **top-level** via `POST /api/integration/v3/launch-url`
+   (novo token a cada abertura; cookies da WebView + headers reais do site).
+   Se o pedido falhar, abre a página do jogo no site (iframe + script de document-start).
 
-### Navegador
-- Abre o **Google** ao iniciar (página inicial).
-- **Barra de progresso laranja** no topo a mostrar o site a carregar.
-- **Separadores**: botão `+` cria uma aba; botão de abas (com contador) lista, muda e fecha abas — cada aba tem a sua própria WebView.
-- Botão **⋮ (3 pintinhos) no canto superior direito** com: aumentar/diminuir/repor zoom, **copiar o link do site**, partilhar, recarregar, página inicial, nova aba e fechar aba.
-- Barra de endereços/pesquisa (URL ou pesquisa Google).
+## Ecrã do Aviator
 
-### Painel flutuante (FAB)
-O FAB laranja (canto inferior direito) abre um painel **arrastável** (arrasta pelo cabeçalho laranja):
+- **Barra superior:** título, **saldo** (lido do jogo), botão **Histórico** e menu ⋮
+  (recarregar, zoom, copiar link, ecrã completo, extrato, terminar sessão).
+- **Quadro do multiplicador em tempo real** + estado do voo + **fichas das últimas
+  rondas** (laranja ≥ 2.00×, laranja cheio ≥ 10.00×).
+- **Janela do jogo** (WebView).
+- **Painéis de apostas verticais** estilo Aviator: separadores *Aposta / Automático*,
+  valor com −/+ e presets 1/2/4/8, *Aposta automática*, *Levantar Auto* + multiplicador,
+  botão grande de aposta/levantar.
+- **Botão Histórico (canto superior direito):** últimas multiplicações do jogo e
+  **as minhas apostas/extrato** reais via
+  `POST /api/ledger/v1/funds/transactions/statement/search` (+ atalho para o extrato no site).
+- **FAB flutuante Lume** (arrastável): último multiplicador, valor da aposta,
+  **Auto Cash Out**, **Martingale infinito** (vitória → base; derrota → ×fator, sem limite
+  de ciclos), estatísticas e botões **INICIAR / PARAR**.
 
-- **Último multiplicador** lido ao vivo do histórico do jogo (fichas `N.NNx` no topo do Aviator).
-- Campo **Valor da aposta (MZN)**.
-- **Auto Cash Out** (interruptor + multiplicador, ex. `1.35×` — o mesmo fluxo estudado no painel *Automático → Levantar Auto* do jogo; o cash out é declarativo na aposta).
-- **Martingale infinito** (interruptor + fator, ex. `2.00×`): em caso de derrota a próxima aposta multiplica pelo fator, sem limite de ciclos; em caso de vitória volta à aposta base.
-- **INICIAR** e **PARAR** em baixo do painel, com estatísticas (próxima aposta, lucro, ciclos, vitórias/derrotas).
-
-Se abrires um jogo **Aviator** (site oficial com o jogo Spribe, ex. BetPawa) e tocares no FAB, o painel deteta o jogo, mostra o último multiplicador e ativa a automação: ao tocar em **INICIAR**, coloca a aposta no primeiro painel do jogo com o valor e o Auto Cash Out configurados, lê o resultado final de cada ronda no histórico e aplica a Martingale.
-
-> A automação usa JavaScript sobre o DOM do jogo (best effort). Se o jogo mudar o layout, o estado do painel mostra o motivo (ex.: `sem-botao`) para ajustares.
-
-**Nota v1.1 (iframe):** o Aviator corre dentro de um iframe Spribe na página BetPawa, por isso o JavaScript da página principal não consegue ler o histórico. A Lume instala um script de *document-start* (AndroidX WebKit) nas origens `*.spribegaming.com` que corre **dentro do iframe**: lê as fichas do histórico, reporta-as ao painel via `LumeBridge.postState` e executa os comandos de aposta vindos do botão **INICIAR**. No menu ⋮ tens também **"Abrir Aviator (BetPawa)"**.
-
-## Como compilar (GitHub Actions)
-
-Cada push para `main` (ou disparo manual em *Actions → Build APK → Run workflow*) compila
-`assembleDebug` com JDK 17 + Gradle 8.9 e publica o APK como artifact `Lume-debug-apk`.
+> A leitura/ação sobre o jogo é JavaScript no DOM (best effort). Se o jogo mudar o
+> layout, o estado mostra o motivo (ex.: `sem-botao`).
 
 ## Estrutura
 
 ```
 app/src/main/java/com/lume/browser/
-├── MainActivity.kt                  navegador: abas, progresso, menu ⋮, FAB, polling
-├── panel/AviatorPanelView.kt        painel flutuante arrastável (UI + estatísticas)
+├── SplashActivity.kt        splash LUME → login ou jogo
+├── LoginActivity.kt         login BetPawa na WebView (mínimo texto)
+├── AviatorActivity.kt       jogo + quadro tempo real + painéis + histórico + FAB
+├── panel/AviatorPanelView.kt  painel flutuante (Martingale/Auto Cash Out)
 └── aviator/
-    ├── AviatorBridge.kt             JS: ler histórico, detetar Aviator, colocar aposta
-    └── MartingaleEngine.kt          lógica pura da Martingale infinito
+    ├── AviatorBridge.kt     JS do jogo (estado completo, apostas, cash out)
+    ├── NativeBridge.kt      ponte LumeBridge (iframe ↔ Kotlin)
+    ├── BetPawaClient.kt     launch-url + extrato (cookies/headers reais)
+    └── MartingaleEngine.kt  lógica pura da Martingale infinito
 ```
+
+## Build
+
+Push para `main` (ou *Actions → Build APK → Run workflow*) compila `assembleDebug`
+(JDK 17 + Gradle 8.9) e publica `Lume-debug-apk`.
 
 ## Aviso responsável
 
 Jogos de azar envolvem risco. A Martingale **não garante lucro** e as perdas acumulam
 rapidamente. Joga com responsabilidade. **+18**.
-
-Tema: preto `#0A0A0A`, branco `#FFFFFF`, laranja queimado `#CC5500`.

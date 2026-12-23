@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Lume" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/lume_orange</item>
+        <item name="colorPrimaryVariant">@color/lume_orange_dark</item>
+        <item name="colorOnPrimary">@color/lume_white</item>
+        <item name="colorSecondary">@color/lume_orange</item>
+        <item name="android:windowBackground">@color/lume_black</item>
+        <item name="android:statusBarColor">@color/lume_black</item>
+        <item name="android:navigationBarColor">@color/lume_black</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

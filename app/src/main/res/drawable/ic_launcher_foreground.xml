@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monograma "L" laranja queimado + ponto branco -->
+    <path
+        android:fillColor="#CC5500"
+        android:pathData="M38,24h18v52h34v16H38z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M82,76a7,7 0,1 1,0.01 0z" />
+</vector>

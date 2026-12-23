@@ -76,8 +76,21 @@ object BetPawaClient {
     }
 
     fun hasSessionCookie(): Boolean {
-        val cookies = CookieManager.getInstance().getCookie(BASE_URL) ?: ""
-        return cookies.contains("x-pawa-token")
+        return try {
+            val cookies = CookieManager.getInstance().getCookie(BASE_URL) ?: ""
+            cookies.contains("x-pawa-token")
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Cookie da sessão — DEVE ser chamada na thread principal. */
+    fun sessionCookieHeader(): String {
+        return try {
+            CookieManager.getInstance().getCookie(BASE_URL) ?: ""
+        } catch (e: Exception) {
+            ""
+        }
     }
 
     private fun postJson(
@@ -85,6 +98,7 @@ object BetPawaClient {
         path: String,
         bodyJson: String,
         userAgent: String?,
+        cookieHeader: String = sessionCookieHeader(),
         callback: (httpCode: Int, body: String) -> Unit
     ) {
         Thread {
@@ -108,8 +122,7 @@ object BetPawaClient {
                     setRequestProperty("x-device-client-env", clientEnv(context))
                     setRequestProperty("traceid", traceId(context))
                     if (!userAgent.isNullOrBlank()) setRequestProperty("User-Agent", userAgent)
-                    val cookies = CookieManager.getInstance().getCookie(BASE_URL)
-                    if (!cookies.isNullOrBlank()) setRequestProperty("Cookie", cookies)
+                    if (cookieHeader.isNotBlank()) setRequestProperty("Cookie", cookieHeader)
                 }
                 connection.outputStream.use { it.write(bodyJson.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode

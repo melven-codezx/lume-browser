@@ -135,7 +135,11 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        findViewById<WebView>(R.id.loginWebView).destroy()
+        try {
+            findViewById<WebView>(R.id.loginWebView)?.destroy()
+        } catch (e: Exception) {
+            // janela/atividade já em destruição: ignora
+        }
         super.onDestroy()
     }
 }

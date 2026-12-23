@@ -825,7 +825,11 @@ class AviatorActivity : AppCompatActivity() {
     override fun onDestroy() {
         activityDestroyed = true
         handler.removeCallbacksAndMessages(null)
-        gameWebView.destroy()
+        try {
+            gameWebView.destroy()
+        } catch (e: Exception) {
+            // WebView já destruída/ausente: ignora
+        }
         super.onDestroy()
     }
 }

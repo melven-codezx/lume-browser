@@ -31,10 +31,13 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.lume.browser.aviator.AviatorBridge
 import com.lume.browser.aviator.EngineConfig
 import com.lume.browser.aviator.MartingaleEngine
+import com.lume.browser.aviator.NativeBridge
 import com.lume.browser.panel.AviatorPanelView
 import java.net.URLEncoder
 import java.util.Locale
@@ -68,13 +71,26 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
+    // Ponte com o script que corre dentro do iframe do jogo (Spribe).
+    private val bridge = NativeBridge(
+        onState = { detected, multipliers ->
+            handler.post { onBridgeState(detected, multipliers) }
+        },
+        onResult = { token ->
+            handler.post { onBetCommandResult(token) }
+        }
+    )
+
     private var engine = MartingaleEngine(EngineConfig(baseBet = 1.0, autoCashOut = 1.35))
     private var panelVisible = false
     private var panelPositioned = false
     private var automationRunning = false
     private var polling = false
     private var awaitingResult = false
+    private var awaitingBetAck = false
     private var historySnapshot: List<Double> = emptyList()
+    private var lastMultipliers: List<Double> = emptyList()
+    private var lastBridgeStateAt: Long = 0L
     private var lastPlacedAt: Long = 0L
 
     private val pollRunnable = object : Runnable {
@@ -150,6 +166,23 @@ class MainActivity : AppCompatActivity() {
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = true
+        }
+        // Script de document-start dentro do iframe do jogo + ponte nativa.
+        wv.addJavascriptInterface(bridge, "LumeBridge")
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(
+                    wv,
+                    AviatorBridge.DOCUMENT_START_JS,
+                    setOf(
+                        "https://*.spribegaming.com/*",
+                        "https://aviator-next.spribegaming.com/*",
+                        "https://launch.spribegaming.com/*"
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            // WebView sem suporte: fica o fallback via evaluateJavascript.
         }
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -471,6 +504,7 @@ class MainActivity : AppCompatActivity() {
         engine.start(config)
         automationRunning = true
         awaitingResult = false
+        awaitingBetAck = false
         historySnapshot = emptyList()
         lastPlacedAt = 0L
 
@@ -485,6 +519,7 @@ class MainActivity : AppCompatActivity() {
         automationRunning = false
         engine.stop()
         awaitingResult = false
+        awaitingBetAck = false
         panel.setRunningUi(false)
         panel.updateStats(engine)
         panel.setStatus("Parado.")
@@ -536,7 +571,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Estado vindo do script dentro do iframe do jogo (a cada ~700 ms). */
+    private fun onBridgeState(detected: Boolean, multipliers: List<Double>) {
+        lastBridgeStateAt = System.currentTimeMillis()
+        lastMultipliers = multipliers
+        panel.setDetected(detected)
+        panel.showLastMultiplier(multipliers.firstOrNull())
+        if (automationRunning) {
+            processAutomation(multipliers, detected)
+        }
+    }
+
+    /** Resultado do comando de aposta executado (ou tentado) no jogo. */
+    private fun onBetCommandResult(token: String) {
+        awaitingBetAck = false
+        if (!automationRunning) return
+        if (token == "clicado") {
+            awaitingResult = true
+            historySnapshot = lastMultipliers
+            panel.setStatus(
+                "Aposta de ${AviatorPanelView.formatMzn(engine.currentStake)} MZN colocada " +
+                    "(Auto Cash Out ${formatX(engine.config.autoCashOut)}). A aguardar resultado…"
+            )
+        } else {
+            panel.setStatus(
+                "Não consegui colocar a aposta ($token). Confirma o painel Automático do jogo."
+            )
+        }
+    }
+
     private fun processAutomation(multipliers: List<Double>, detected: Boolean) {
+        lastMultipliers = multipliers
+        if (awaitingBetAck) {
+            if (System.currentTimeMillis() - lastPlacedAt > 6000L) {
+                // O script do iframe não respondeu: tenta clique direto na página principal.
+                awaitingBetAck = false
+                lastPlacedAt = System.currentTimeMillis()
+                panel.setStatus("Sem resposta do jogo pelo script. A tentar clique direto…")
+                val fallbackJs = AviatorBridge.placeBetJs(
+                    amount = engine.currentStake,
+                    cashout = engine.config.autoCashOut,
+                    autoCashOutEnabled = engine.config.autoCashOutEnabled
+                )
+                currentWebView()?.evaluateJavascript(fallbackJs) { raw ->
+                    onBetCommandResult(AviatorBridge.parseToken(raw))
+                }
+            }
+            return
+        }
         if (multipliers.isEmpty()) {
             if (!awaitingResult) {
                 panel.setStatus(
@@ -552,25 +634,19 @@ class MainActivity : AppCompatActivity() {
             if (now - lastPlacedAt < 3000L) return
             historySnapshot = multipliers
             lastPlacedAt = now
-            val js = AviatorBridge.placeBetJs(
-                amount = engine.currentStake,
-                cashout = engine.config.autoCashOut,
-                autoCashOutEnabled = engine.config.autoCashOutEnabled
+            awaitingBetAck = true
+            // O comando é executado pelo script dentro do iframe do jogo.
+            bridge.enqueueCommand(
+                AviatorBridge.buildCommandJson(
+                    amount = engine.currentStake,
+                    cashout = engine.config.autoCashOut,
+                    auto = engine.config.autoCashOutEnabled
+                )
             )
-            currentWebView()?.evaluateJavascript(js) { raw ->
-                val token = AviatorBridge.parseToken(raw)
-                if (token == "clicado") {
-                    awaitingResult = true
-                    panel.setStatus(
-                        "Aposta de ${AviatorPanelView.formatMzn(engine.currentStake)} MZN colocada " +
-                            "(Auto Cash Out ${formatX(engine.config.autoCashOut)}). A aguardar resultado…"
-                    )
-                } else {
-                    panel.setStatus(
-                        "Não consegui colocar a aposta ($token). Confirma o painel Automático do jogo."
-                    )
-                }
-            }
+            panel.setStatus(
+                "A enviar aposta de ${AviatorPanelView.formatMzn(engine.currentStake)} MZN " +
+                    "para o jogo (Auto Cash Out ${formatX(engine.config.autoCashOut)})…"
+            )
         } else {
             val newResult = findNewResult(multipliers, historySnapshot)
             if (newResult != null) {

@@ -344,6 +344,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 R.id.menuCopyLink -> copyCurrentLink()
                 R.id.menuShare -> shareCurrentLink()
+                R.id.menuOpenAviator -> {
+                    wv?.loadUrl("https://www.betpawa.co.mz/games/game/71560")
+                    toast("A abrir o Aviator…")
+                }
                 R.id.menuReload -> wv?.reload()
                 R.id.menuHome -> wv?.loadUrl(HOME_URL)
                 R.id.menuNewTab -> createTab(HOME_URL)
@@ -509,6 +513,12 @@ class MainActivity : AppCompatActivity() {
     private fun readHistoryAndProcess(onDone: () -> Unit = {}) {
         val wv = currentWebView()
         if (wv == null) {
+            onDone()
+            return
+        }
+        // Se o script do iframe está a reportar estado fresco, o caminho
+        // principal (BetPawa) não tem o histórico — não sobrescrever o painel.
+        if (lastBridgeStateAt > 0L && System.currentTimeMillis() - lastBridgeStateAt < 4000L) {
             onDone()
             return
         }

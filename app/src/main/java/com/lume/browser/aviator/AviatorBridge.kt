@@ -129,6 +129,129 @@ object AviatorBridge {
 """
     }
 
+    /**
+     * Script de "document start" (AndroidX WebKit): corre DENTRO do iframe do
+     * jogo (origens *.spribegaming.com) — é aí que vivem o histórico e os
+     * botões, inacessíveis ao evaluateJavascript da página principal (BetPawa).
+     * A cada 700 ms envia o estado via LumeBridge.postState e verifica se há
+     * um comando de aposta pendente (LumeBridge.getCommand), executando-o no DOM.
+     */
+    const val DOCUMENT_START_JS: String = """
+(function(){
+  if(window.__lumeInstalled){return;}
+  window.__lumeInstalled=true;
+  function readHist(){
+    var hits=[];
+    var all=document.querySelectorAll('div,span,button');
+    for(var i=0;i<all.length;i++){
+      var el=all[i]; var t=(el.textContent||'').trim();
+      if(/^\d+\.\d{2}x$/.test(t)){
+        var r=el.getBoundingClientRect();
+        if(r.width>0&&r.height>0&&r.top<160&&r.bottom>0){hits.push({t:t,x:r.left,y:r.top});}
+      }
+    }
+    hits.sort(function(a,b){return (a.y-b.y)||(a.x-b.x);});
+    var out=[];
+    for(var j=0;j<hits.length&&j<12;j++){out.push(hits[j].t);}
+    return out.join(',');
+  }
+  function bridge(){return window.LumeBridge||null;}
+  function sendState(){
+    try{
+      var b=bridge(); if(!b||!b.postState){return;}
+      var bodyTxt=(document.body&&document.body.innerText)?document.body.innerText:'';
+      var det=(location.href.indexOf('aviator')>=0||location.href.indexOf('spribe')>=0||bodyTxt.indexOf('Levantar Auto')>=0||bodyTxt.indexOf('Aposta automática')>=0);
+      b.postState('{"detected":'+(det?'true':'false')+',"history":"'+readHist()+'"}');
+    }catch(e){}
+  }
+  function setInput(el,v){
+    if(!el){return false;}
+    try{el.focus();}catch(e){}
+    var d=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value');
+    if(d&&d.set){d.set.call(el,v);}else{el.value=v;}
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+    try{el.blur();}catch(e){}
+    return true;
+  }
+  function panelOf(el){
+    var n=el;
+    for(var i=0;i<10&&n;i++){
+      n=n.parentElement;
+      if(n&&n.querySelector&&n.querySelector('input')){return n;}
+    }
+    return document.body||document.documentElement;
+  }
+  function doPlaceBet(c){
+    var btns=[];
+    var all=document.querySelectorAll('button');
+    for(var i=0;i<all.length;i++){
+      var b=all[i];
+      var t=((b.innerText||b.textContent||'')+'');
+      if(b.classList&&b.classList.contains('bet')){btns.push(b);}
+      else if(t.indexOf('Aposta')>=0&&t.indexOf('autom')<0&&!b.disabled){btns.push(b);}
+    }
+    if(!btns.length){return 'sem-botao';}
+    var btn=btns[0];
+    var panel=panelOf(btn);
+    var inputs=panel.querySelectorAll('input');
+    var amountEl=null;
+    for(var k=0;k<inputs.length;k++){
+      var inp=inputs[k];
+      if(inp.type&&inp.type.toLowerCase()==='checkbox'){continue;}
+      amountEl=inp; break;
+    }
+    if(!amountEl){return 'sem-inputs';}
+    var cashEl=null;
+    if(c.auto){
+      var nodes=document.querySelectorAll('*');
+      for(var m=0;m<nodes.length;m++){
+        var tx=(nodes[m].textContent||'').trim();
+        if(tx==='Levantar Auto'){
+          var p=nodes[m];
+          for(var s=0;s<6&&p;s++){
+            p=p.parentElement;
+            if(!p){break;}
+            var sw=p.querySelector?p.querySelector('.input-switch.off'):null;
+            if(sw){try{sw.click();}catch(e){}}
+            var ci=p.querySelector?p.querySelector('input[type="text"],input:not([type])'):null;
+            if(ci){cashEl=ci;break;}
+          }
+          if(cashEl){break;}
+        }
+      }
+    }
+    setInput(amountEl,Number(c.amount).toFixed(2));
+    if(c.auto&&cashEl){setInput(cashEl,Number(c.cashout).toFixed(2));}
+    setTimeout(function(){try{btn.click();}catch(e){}},300);
+    return 'clicado';
+  }
+  function checkCommand(){
+    try{
+      var b=bridge(); if(!b||!b.getCommand){return;}
+      var cmd=b.getCommand();
+      if(cmd&&cmd.length>0){
+        var result='erro-comando';
+        try{result=doPlaceBet(JSON.parse(cmd));}catch(e){result='erro-comando';}
+        if(b.reportResult){b.reportResult(result);}
+      }
+    }catch(e){}
+  }
+  function init(){
+    sendState(); checkCommand();
+    setInterval(function(){sendState(); checkCommand();},700);
+  }
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})()
+"""
+
+    /** JSON do comando de aposta consumido pelo DOCUMENT_START_JS no iframe. */
+    fun buildCommandJson(amount: Double, cashout: Double, auto: Boolean): String {
+        val a = String.format(Locale.US, "%.2f", amount)
+        val c = String.format(Locale.US, "%.2f", cashout)
+        return "{\"amount\":$a,\"cashout\":$c,\"auto\":$auto}"
+    }
+
     /** Converte a resposta do evaluateJavascript ("\"2.66x,1.01x\"") em doubles. */
     fun parseMultipliers(raw: String?): List<Double> {
         val clean = unquote(raw)

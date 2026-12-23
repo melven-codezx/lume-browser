@@ -28,6 +28,8 @@ Se abrires um jogo **Aviator** (site oficial com o jogo Spribe, ex. BetPawa) e t
 
 > A automação usa JavaScript sobre o DOM do jogo (best effort). Se o jogo mudar o layout, o estado do painel mostra o motivo (ex.: `sem-botao`) para ajustares.
 
+**Nota v1.1 (iframe):** o Aviator corre dentro de um iframe Spribe na página BetPawa, por isso o JavaScript da página principal não consegue ler o histórico. A Lume instala um script de *document-start* (AndroidX WebKit) nas origens `*.spribegaming.com` que corre **dentro do iframe**: lê as fichas do histórico, reporta-as ao painel via `LumeBridge.postState` e executa os comandos de aposta vindos do botão **INICIAR**. No menu ⋮ tens também **"Abrir Aviator (BetPawa)"**.
+
 ## Como compilar (GitHub Actions)
 
 Cada push para `main` (ou disparo manual em *Actions → Build APK → Run workflow*) compila

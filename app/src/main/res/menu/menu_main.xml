@@ -16,6 +16,9 @@
         android:id="@+id/menuShare"
         android:title="Partilhar site" />
     <item
+        android:id="@+id/menuOpenAviator"
+        android:title="Abrir Aviator (BetPawa)" />
+    <item
         android:id="@+id/menuReload"
         android:title="Recarregar página" />
     <item
